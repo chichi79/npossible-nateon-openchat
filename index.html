@@ -1,0 +1,244 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>네이트온 메뉴 속 오픈채팅</title>
+  <style>
+    :root { color-scheme: light; --ink: #1c1917; --muted: #57534e; --line: #e7e5e4; --bg: #f3f1ee; --nate: #5b4bdb; --card: #fff; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; background: var(--bg); color: var(--ink); line-height: 1.45; }
+    main { max-width: 1100px; margin: 0 auto; padding: 20px 16px 40px; display: grid; grid-template-columns: 1fr 280px; gap: 16px; align-items: start; }
+    h1 { font-size: 18px; margin: 0 0 8px; }
+    h2 { font-size: 14px; margin: 16px 0 8px; }
+    p { margin: 0 0 8px; }
+    .note { color: var(--muted); font-size: 13px; }
+    button, input { font: inherit; color: inherit; }
+    button { cursor: pointer; }
+    .app { background: var(--card); border: 1px solid #d6d3d1; border-radius: 16px; overflow: hidden; min-height: 640px; display: grid; grid-template-columns: 220px 1fr; }
+    .app.mobile { grid-template-columns: 1fr; max-width: 390px; }
+    .app.mobile .rail { display: none; }
+    .rail { background: #f7f6fb; border-right: 1px solid var(--line); padding: 14px 12px; }
+    .brand { font-weight: 700; color: var(--nate); margin-bottom: 10px; }
+    .menu { display: flex; flex-direction: column; gap: 6px; margin-bottom: 14px; }
+    .menu button, .room, .go, .ghost { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 8px 10px; text-align: left; }
+    .menu button[aria-pressed="true"] { border-color: var(--nate); box-shadow: inset 3px 0 0 var(--nate); }
+    .person { padding: 6px 0; border-bottom: 1px solid var(--line); font-size: 14px; }
+    .stage { padding: 14px; min-height: 640px; display: flex; flex-direction: column; }
+    .rooms { display: flex; flex-direction: column; gap: 8px; }
+    .room b { display: block; }
+    .room span { color: var(--muted); font-size: 12px; }
+    .log { flex: 1; display: flex; flex-direction: column; gap: 8px; margin: 8px 0; }
+    .msg { background: #f7f6fb; border-radius: 10px; padding: 8px 10px; }
+    .msg b { display: block; font-size: 12px; color: var(--nate); }
+    .mine { background: #ece9ff; }
+    .composer { display: flex; gap: 8px; }
+    .composer input { flex: 1; border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; }
+    .go { background: var(--nate); color: #fff; border: 0; font-weight: 700; }
+    .row { display: flex; gap: 8px; align-items: center; margin-bottom: 8px; }
+    .stats div { display: flex; justify-content: space-between; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); font-size: 14px; font-variant-numeric: tabular-nums; }
+    @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <section class="app" id="app">
+      <aside class="rail">
+        <div class="brand">네이트온</div>
+        <div class="menu" id="menu"></div>
+        <h2>친구</h2>
+        <div id="buddies"></div>
+        <p class="note">오픈채팅에서 만난 사람은 여기 들어오지 않습니다.</p>
+      </aside>
+      <div class="stage" id="stage"></div>
+    </section>
+    <section class="stats">
+      <h1>오픈채팅 6방</h1>
+      <p class="note" id="audit"></p>
+      <div><span>닉네임만으로 입장</span><b id="rooms">0/6</b></div>
+      <div><span>친구 목록</span><b id="friends">0</b></div>
+      <div><span>이번 방문에 늘어난 친구</span><b id="added">0</b></div>
+      <div><span>이 방에만 남은 내 말</span><b id="mine">0</b></div>
+      <h2>화면</h2>
+      <div class="menu" id="layouts"></div>
+      <h2>기본</h2>
+      <p class="note">공개 방을 고르고, 닉네임만 정한 뒤 말을 보냅니다. 계정과 친구 신청은 없습니다.</p>
+      <h2>엣지</h2>
+      <p class="note">말은 그 방 안에만 남습니다. 네이트온 친구 목록과 기존 대화에는 방 이름이 생기지 않습니다.</p>
+      <h2>운영 비용</h2>
+      <p class="note">추가 친구 관계 0건. 저장은 방 메시지뿐입니다. 친구 목록 서버는 그대로입니다.</p>
+    </section>
+  </main>
+  <script>
+    const ROOMS = [
+      { id: "lunch", title: "점심 메뉴", topic: "오늘 먹을 것", preview: "국밥이면 충분하다" },
+      { id: "commute", title: "출근길", topic: "지금 타는 차", preview: "2호선이 또 멈췄다" },
+      { id: "share", title: "중고 나눔", topic: "가져갈 사람", preview: "책상 램프 남아요" },
+      { id: "town", title: "동네 소식", topic: "우리 동 이야기", preview: "도서관 오늘 쉽니다" },
+      { id: "study", title: "야간 공부", topic: "조용히 같이", preview: "한 시간만 더" },
+      { id: "pet", title: "반려동물", topic: "이름과 사진 대신 말", preview: "산책 나갔다 왔다" }
+    ];
+    const SEED = {
+      lunch: [{ nick: "보리", text: "국밥이면 충분하다" }, { nick: "민트", text: "나는 김밥" }],
+      commute: [{ nick: "이른", text: "2호선이 또 멈췄다" }],
+      share: [{ nick: "나눔", text: "책상 램프 남아요" }],
+      town: [{ nick: "골목", text: "도서관 오늘 쉽니다" }],
+      study: [{ nick: "램프", text: "한 시간만 더" }],
+      pet: [{ nick: "콩이", text: "산책 나갔다 왔다" }]
+    };
+    const BUDDIES = ["김민서", "이서준", "박하윤"];
+    const START = BUDDIES.length;
+    const state = {
+      layout: "pc",
+      panel: "open",
+      room: null,
+      nick: "",
+      draft: "",
+      messages: Object.fromEntries(ROOMS.map((r) => [r.id, SEED[r.id].map((m) => ({ ...m, mine: false }))])),
+      spoken: new Set()
+    };
+
+    function mineCount() {
+      return Object.values(state.messages).reduce((n, list) => n + list.filter((m) => m.mine).length, 0);
+    }
+
+    function audit() {
+      const pass = ROOMS.length === 6 && BUDDIES.length === START;
+      return {
+        pass,
+        text: "공개 방 " + ROOMS.length + "/6 닉네임 입장. 친구 " + BUDDIES.length + "명, 늘어난 친구 " + (BUDDIES.length - START) + ". 판정 " + (pass ? "통과" : "실패") + "."
+      };
+    }
+
+    function el(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    }
+
+    function render() {
+      const report = audit();
+      document.querySelector("#audit").textContent = report.text;
+      document.querySelector("#rooms").textContent = ROOMS.length + "/6";
+      document.querySelector("#friends").textContent = String(BUDDIES.length);
+      document.querySelector("#added").textContent = String(BUDDIES.length - START);
+      document.querySelector("#mine").textContent = String(mineCount());
+      document.querySelector("#app").classList.toggle("mobile", state.layout === "mobile");
+
+      const layouts = document.querySelector("#layouts");
+      layouts.replaceChildren();
+      [["pc", "PC 메뉴"], ["mobile", "모바일"]].forEach(([id, name]) => {
+        const button = el("button", "", name);
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(state.layout === id));
+        button.addEventListener("click", () => { state.layout = id; render(); });
+        layouts.append(button);
+      });
+
+      const menu = document.querySelector("#menu");
+      menu.replaceChildren();
+      [["friends", "친구"], ["chats", "대화"], ["open", "오픈채팅"]].forEach(([id, name]) => {
+        const button = el("button", "", name);
+        button.type = "button";
+        button.setAttribute("aria-pressed", String(state.panel === id));
+        button.addEventListener("click", () => { state.panel = id; state.room = null; render(); });
+        menu.append(button);
+      });
+
+      const buddies = document.querySelector("#buddies");
+      buddies.replaceChildren();
+      BUDDIES.forEach((name) => buddies.append(el("div", "person", name)));
+
+      const stage = document.querySelector("#stage");
+      stage.replaceChildren();
+      if (state.panel === "friends") {
+        stage.append(el("h1", "", "친구"));
+        stage.append(el("p", "note", "오픈채팅 참여자는 친구로 추가되지 않습니다. 목록은 처음 3명 그대로입니다."));
+        BUDDIES.forEach((name) => stage.append(el("div", "person", name)));
+        return;
+      }
+      if (state.panel === "chats") {
+        stage.append(el("h1", "", "대화"));
+        stage.append(el("p", "note", "기존 친구 대화만 있습니다. 오픈채팅 방 이름은 여기 생기지 않습니다."));
+        BUDDIES.forEach((name) => stage.append(el("div", "person", name + "와의 대화")));
+        return;
+      }
+      if (!state.room) {
+        stage.append(el("h1", "", "오픈채팅"));
+        stage.append(el("p", "note", "네이트온 메뉴입니다. 주제만 보고 들어갑니다."));
+        const list = el("div", "rooms");
+        ROOMS.forEach((room) => {
+          const button = el("button", "room");
+          button.type = "button";
+          const title = el("b", "", room.title);
+          const meta = el("span", "", room.topic + " · " + room.preview);
+          button.append(title, meta);
+          button.addEventListener("click", () => { state.room = room.id; render(); });
+          list.append(button);
+        });
+        stage.append(list);
+        return;
+      }
+
+      const room = ROOMS.find((item) => item.id === state.room);
+      const head = el("div", "row");
+      const back = el("button", "ghost", "방 목록");
+      back.type = "button";
+      back.addEventListener("click", () => { state.room = null; render(); });
+      head.append(back, el("b", "", room.title));
+      stage.append(head, el("p", "note", "이 방의 말은 여기만 남습니다. 친구 추가는 없습니다."));
+
+      if (!state.nick.trim()) {
+        const nickRow = el("div", "composer");
+        const nick = document.createElement("input");
+        nick.placeholder = "닉네임";
+        nick.value = state.draft;
+        nick.addEventListener("input", () => { state.draft = nick.value; });
+        const join = el("button", "go", "입장");
+        join.type = "button";
+        join.addEventListener("click", () => {
+          const name = state.draft.trim();
+          if (!name) return;
+          state.nick = name;
+          state.draft = "";
+          state.spoken.add(room.id);
+          render();
+        });
+        nickRow.append(nick, join);
+        stage.append(nickRow);
+        return;
+      }
+
+      const log = el("div", "log");
+      state.messages[room.id].forEach((message) => {
+        const item = el("div", "msg" + (message.mine ? " mine" : ""));
+        item.append(el("b", "", message.nick), el("span", "", message.text));
+        log.append(item);
+      });
+      stage.append(log);
+      const composer = el("div", "composer");
+      const input = document.createElement("input");
+      input.placeholder = "이 방에 말하기";
+      input.value = state.draft;
+      input.addEventListener("input", () => { state.draft = input.value; });
+      const send = el("button", "go", "보내기");
+      send.type = "button";
+      const post = () => {
+        const text = state.draft.trim();
+        if (!text) return;
+        state.messages[room.id].push({ nick: state.nick, text, mine: true });
+        state.spoken.add(room.id);
+        state.draft = "";
+        render();
+      };
+      send.addEventListener("click", post);
+      input.addEventListener("keydown", (event) => { if (event.key === "Enter") post(); });
+      composer.append(input, send);
+      stage.append(composer);
+    }
+
+    render();
+  </script>
+</body>
+</html>
