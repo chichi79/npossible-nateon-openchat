@@ -161,7 +161,11 @@
       if (state.panel === "chats") {
         stage.append(el("h1", "", "대화"));
         stage.append(el("p", "note", "기존 친구 대화만 있습니다. 오픈채팅 방 이름은 여기 생기지 않습니다."));
-        BUDDIES.forEach((name) => stage.append(el("div", "person", name + "와의 대화")));
+        BUDDIES.forEach((name) => {
+          const code = name.charCodeAt(name.length - 1);
+          const batchim = code >= 0xac00 && code <= 0xd7a3 && (code - 0xac00) % 28 !== 0;
+          stage.append(el("div", "person", name + (batchim ? "과" : "와") + "의 대화"));
+        });
         return;
       }
       if (!state.room) {
